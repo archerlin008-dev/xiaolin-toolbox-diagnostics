@@ -44,7 +44,7 @@ jobs:
           cutoff=datetime.datetime.now(datetime.timezone.utc)-datetime.timedelta(days=7)
           removed=0
           for a in sorted(files,key=lambda a:a['created_at']):
-              if datetime.datetime.fromisoformat(a['created_at'].replace('Z','+00:00'))>cutoff and size<=200*1024*1024: break
+              if datetime.datetime.fromisoformat(a['created_at'].replace('Z','+00:00'))>cutoff and size<=200*1024*1024 and len(files)-removed<=950: break
               api('/releases/assets/'+str(int(a['id'])),'DELETE')
               removed+=1
               size-=a['size']
