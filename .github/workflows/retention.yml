@@ -1,0 +1,52 @@
+name: Private diagnostics retention
+on:
+  schedule:
+    - cron: '17 19 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: private-diagnostics-clean
+jobs:
+  expire:
+    if: github.repository_id == '1516833555' && github.event.repository.private == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Enforce 7 days and 200 MiB
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import json, datetime, os, re, urllib.request
+          class SameOrigin(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args):
+                  raise RuntimeError("unexpected redirect")
+          client=urllib.request.build_opener(SameOrigin)
+          repo='archerlin008-dev/xiaolin-toolbox-diagnostics'
+          def api(path,method='GET'):
+              request=urllib.request.Request('https://api.github.com/repos/'+repo+path,
+                  headers={'Authorization':'Bearer '+os.environ['GH_TOKEN'],'User-Agent':'toolbox-expiry'},method=method)
+              with client.open(request,timeout=25) as res:
+                  return None if res.status==204 else json.load(res)
+          m=api('')
+          if m['id']!=1516833555 or not m['private'] or m['full_name']!=repo or m['visibility']!='private':
+              raise RuntimeError('identity check')
+          rel='/releases/502618892'
+          if api(rel)['tag_name']!='diagnostic-v1':
+              raise RuntimeError('release mismatch')
+          files=[]
+          for page in range(1,101):
+              batch=api(rel+'/assets?per_page=100&page='+str(page))
+              files.extend(a for a in batch if re.fullmatch(r'tb1-[0-9]{13}-[a-f0-9]{32}\.bin',a['name']))
+              if len(batch)<100: break
+          else: raise RuntimeError("too many pages")
+          size=sum(a['size'] for a in files)
+          cutoff=datetime.datetime.now(datetime.timezone.utc)-datetime.timedelta(days=7)
+          removed=0
+          for a in sorted(files,key=lambda a:a['created_at']):
+              if datetime.datetime.fromisoformat(a['created_at'].replace('Z','+00:00'))>cutoff and size<=200*1024*1024: break
+              api('/releases/assets/'+str(int(a['id'])),'DELETE')
+              removed+=1
+              size-=a['size']
+          print('diagnostics:',len(files),'expired:',removed,'remaining bytes:',size)
+          PY
