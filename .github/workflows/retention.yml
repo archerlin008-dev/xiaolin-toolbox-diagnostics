@@ -1,4 +1,4 @@
-name: Private diagnostics retention
+name: Encrypted diagnostics retention
 on:
   schedule:
     - cron: '17 19 * * 0'
@@ -8,7 +8,7 @@ permissions:
 concurrency: private-diagnostics-clean
 jobs:
   expire:
-    if: github.repository_id == '1516833555' && github.event.repository.private == true
+    if: github.repository_id == '1516833555' && github.repository == 'archerlin008-dev/xiaolin-toolbox-diagnostics' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
@@ -29,7 +29,7 @@ jobs:
               with client.open(request,timeout=25) as res:
                   return None if res.status==204 else json.load(res)
           m=api('')
-          if m['id']!=1516833555 or not m['private'] or m['full_name']!=repo or m['visibility']!='private':
+          if m['id']!=1516833555 or m['private'] or m['full_name']!=repo or m['visibility']!='public':
               raise RuntimeError('identity check')
           rel='/releases/502618892'
           if api(rel)['tag_name']!='diagnostic-v1':
